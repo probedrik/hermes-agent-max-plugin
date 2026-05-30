@@ -1,90 +1,161 @@
-# Hermes Agent → MAX Messenger
+# hermes-agent-max-plugin
 
-Плагин для подключения [Hermes Agent](https://github.com/NousResearch/hermes-agent) к российскому мессенджеру [MAX](https://max.ru).
+Платформенный плагин для [Hermes Agent](https://github.com/NousResearch/hermes-agent), подключающий мессенджер [MAX](https://max.ru) (ВК Мессенджер) к AI-агенту.
 
-## Возможности
+Поддерживает Long-Polling, медиа-вложения, inline-кнопки, групповые чаты и автоматическое переподключение.
 
-- ✅ Приём и отправка текстовых сообщений
-- ✅ Markdown: **жирный**, *курсив*, ~~зачёркнутый~~, `код`, [ссылки](url), ## заголовки
-- ✅ Отправка изображений, файлов, голосовых, видео
-- ✅ Inline-клавиатуры и callback-кнопки
-- ✅ Групповые чаты и личные диалоги
-- ✅ Авто-форматирование под лимит MAX (4000 символов)
+---
 
-## Быстрая установка
+## Что умеет
+
+### Сообщения
+- Приём и отправка текстовых сообщений (личные диалоги, группы, каналы)
+- Markdown: **жирный**, *курсив*, ~~зачёркнутый~~, `код`, [ссылки](url), ## заголовки
+- Автоматическая обрезка длинных сообщений под лимит MAX (4000 символов)
+- Цитирование (reply) при входящих и исходящих сообщениях
+- Deduplication сообщений — ни одного дубля
+
+### Вложения
+- Отправка изображений (PNG/JPG)
+- Отправка файлов любых типов
+- Детекция и обработка: голосовые, видео, стикеры, контакты, геолокация
+- Пересланные сообщения (forward)
+- Upload endpoint с привязкой к chat_id
+
+### Inline-кнопки
+- Callback-кнопки через `inline_keyboard` в metadata
+- Обработка нажатий → `/callback <payload>` в агент
+
+### Группы
+- Обработка событий: вход/выход участников, смена названия
+- `bot_started` / `bot_removed` — логирование без суеты
+- Сообщения бота игнорируются (no echo)
+
+### Надёжность
+- Long-Polling с `marker` (100 событий за раз)
+- Экспоненциальный backoff при ошибках (1с → 2с → 4с → ... → 30с max)
+- Автоматический reconnect после разрыва, HTTP 4xx, таймаутов
+- Проверка токена при старте — не зависнет на битом ключе
+
+---
+
+## Установка
+
+### 1. Скопировать плагин
 
 ```bash
-# 1. Скопировать плагин
-cp -r hermes-max-plugin/max ~/.hermes/hermes-agent/plugins/platforms/max/
+cp -r max /usr/local/lib/hermes-agent/plugins/platforms/max/
+```
 
-# 2. Добавить MAX_BOT_TOKEN в .env
-echo "MAX_BOT_TOKEN=ВАШ_ТОКЕН" >> ~/.hermes/.env
+### 2. Получить токен бота
 
-# 3. Включить в config.yaml
-cat >> ~/.hermes/config.yaml << EOF
+1. Открой MAX, найди **@MaxBot**
+2. Отправь `/create_bot`
+3. Скопируй выданный токен
+
+### 3. Включить в конфиге
+
+Добавь в `~/.hermes/.env`:
+
+```env
+MAX_BOT_TOKEN=ваш_токен
+```
+
+Добавь `max` в список платформ в `config.yaml`:
+
+```yaml
 gateway:
   platforms:
+    telegram:
+      enabled: true
     max:
       enabled: true
-EOF
+```
 
-# 4. Перезапустить gateway
+### 4. Перезапустить и проверить
+
+```bash
+# Очистить кеш Python (обязательно при обновлении кода!)
+find /usr/local/lib/hermes-agent -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null
+
+# Рестарт gateway
+hermes gateway restart
+
+# Проверить что max подключился
+journalctl --user -u hermes-gateway -f | grep "max"
+```
+
+---
+
+## Обновление кода плагина
+
+```bash
+# 1. Скопировать свежие файлы
+cp -r /path/to/plugin/max /usr/local/lib/hermes-agent/plugins/platforms/max/
+
+# 2. Удалить кеш + рестарт
+find /usr/local/lib/hermes-agent -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null
 hermes gateway restart
 ```
 
-## Получение токена
+---
 
-1. Написать [@MaxBot](https://max.ru/maxbot) в MAX
-2. Создать бота командой `/create_bot`
-3. Скопировать выданный токен
+## API MAX (который используется)
 
-## Структура API MAX
+| Что | Метод | Endpoint |
+|-----|-------|----------|
+| Получать сообщения | `GET` | `/updates?limit=100&timeout=30&marker=N` |
+| Отправить текст/кнопки | `POST` | `/messages?chat_id=ID` |
+| Загрузить файл | `POST` | `/upload` |
 
-**Base URL:** `https://platform-api.max.ru`
+Base URL: `https://platform-api.max.ru`
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| GET | `/updates?limit=100&timeout=30&marker=N` | Long-polling сообщений |
-| POST | `/messages?chat_id=X` | Отправка сообщения |
-| POST | `/upload` | Загрузка файлов |
-| GET | `/chats/{id}` | Информация о чате |
+---
 
-### Формат Update
+## Структура репозитория
 
-```json
-{
-  "update_type": "message_created",
-  "message": {
-    "recipient": {"chat_id": 123, "chat_type": "dialog"},
-    "body": {"mid": "...", "seq": 1, "text": "Привет"},
-    "sender": {"user_id": 456, "first_name": "Михаил"},
-    "timestamp": 1777638345695
-  }
-}
 ```
+├── max/
+│   ├── __init__.py        # Точка входа, register()
+│   ├── adapter.py         # Long-Poll цикл, отправка, парсинг
+│   └── plugin.yaml        # kind: platform, имя, описание
+└── README.md
+```
+
+---
+
+## Подводные камни
+
+| Проблема | Решение |
+|----------|---------|
+| Плагин не загрузился | Проверь `__init__.py` и `kind: platform` в `plugin.yaml` |
+| Не видно логов | `logger.info()` из плагинов не попадает в `gateway.log` — смотри `journalctl` |
+| Код не обновился | Обязательно удалять `__pycache__` перед рестартом |
+| 401 Unauthorized | Проверь токен — он мог быть отозван или истёк |
+| Бот отвечает сам себе | Проверь `bot_user_id` в config `extra` |
+
+---
 
 ## Отладка
 
 ```bash
-# Логи плагина (пишутся в journalctl, не в gateway.log)
-journalctl --user -u hermes-gateway -f | grep "Max"
+# Логи плагина в реальном времени
+journalctl --user -u hermes-gateway -f | grep -i "max\|Max"
 
-# Прямой тест API
+# Прямой тест API токена
 curl -s -H "Authorization: $MAX_BOT_TOKEN" \
-  "https://platform-api.max.ru/updates?limit=5&timeout=30"
+  "https://platform-api.max.ru/updates?limit=5&timeout=10"
 
-# После изменения кода — очистить кеш и перезапустить
-find ~/.hermes/hermes-agent/ -name "__pycache__" -type d -exec rm -rf {} +
-hermes gateway restart
+# Отправить тестовое сообщение
+curl -s -X POST \
+  -H "Authorization: $MAX_BOT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Привет от отладки!"}' \
+  "https://platform-api.max.ru/messages?chat_id=ВАШ_CHAT_ID"
 ```
 
-## Подводные камни
-
-1. `plugin.yaml` обязательно должен содержать `kind: platform`
-2. Без `__init__.py` с `from .adapter import register` плагин не загружается
-3. Логи `logger.info()` из плагинов не пишутся в `gateway.log` — используйте `logger.warning()` и journalctl
-4. Gateway не подхватывает изменения без очистки `__pycache__` + рестарта
+---
 
 ## Лицензия
 
-MIT — делайте что хотите. PR и улучшения приветствуются!
+MIT. Используй, форкай, улучшай — PR приветствуются.
