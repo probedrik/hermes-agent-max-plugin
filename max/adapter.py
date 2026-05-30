@@ -381,7 +381,7 @@ class MaxAdapter(BasePlatformAdapter):
             text=text,
             source=source,
             message_type=msg_type,
-            reply_to=reply_to,
+            reply_to_message_id=reply_to,
         )
 
         logger.info(
@@ -404,16 +404,16 @@ class MaxAdapter(BasePlatformAdapter):
         if not self._session:
             return {}
         try:
-            async with self._session.post(
+            resp = await self._session.post(
                 f"{MAX_API}{path}", params=params, json=json_body
-            ) as resp:
-                if resp.status == 200:
-                    text = await resp.text()
-                    if text.strip():
-                        return json.loads(text)
-                else:
-                    body_text = await resp.text()
-                    logger.warning(f"Max API POST {path} → {resp.status}: {body_text[:300]}")
+            )
+            if resp.status == 200:
+                text = await resp.text()
+                if text.strip():
+                    return json.loads(text)
+            else:
+                body_text = await resp.text()
+                logger.warning(f"Max API POST {path} → {resp.status}: {body_text[:300]}")
         except Exception as e:
             logger.error(f"Max API POST {path} error: {e}", exc_info=True)
         return {}
@@ -676,7 +676,7 @@ def register(ctx):
         install_hint="pip install aiohttp",
         allowed_users_env="MAX_ALLOWED_USERS",
         allow_all_env="MAX_ALLOW_ALL_USERS",
-        max_message_limit=MAX_TEXT_LIMIT,
+        max_message_length=MAX_TEXT_LIMIT,
         emoji="💎",
         platform_hint=(
             "You are on Max Messenger (max.ru) — российский мессенджер. "
