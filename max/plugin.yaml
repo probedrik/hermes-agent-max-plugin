@@ -1,6 +1,6 @@
 name: max
 kind: platform
-version: 1.0.0
-description: Max Messenger platform adapter (https://max.ru). Supports long-polling, text, attachments, images, files, voice messages, inline keyboards.
+version: 2.0.0
+description: Max Messenger platform adapter (https://max.ru). Supports long-polling, text, attachments (images, files, voice, video, stickers), inline keyboards with callbacks, groups and DMs.
 requires_env:
   - MAX_BOT_TOKEN
